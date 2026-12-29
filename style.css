@@ -491,3 +491,123 @@ dialog::backdrop {
     color: black;
   }
 }
+.insights p {
+  margin: 0 0 16px;
+  line-height: 1.6;
+}
+.insights h2 {
+  margin-bottom: 18px;
+}
+.insights .choices {
+  display: flex;
+  background: #eef4ff;
+  border-radius: 12px;
+  padding: 4px;
+  gap: 4px;
+}
+.choices button {
+  flex: 1;
+  padding: 8px 0;
+  color: var(--mute);
+  font-size: 0.88rem;
+}
+.choices button[aria-pressed="true"] {
+  background: white;
+  color: var(--blue);
+  box-shadow: 0 1px 5px #18437714;
+  border-radius: 9px;
+}
+.measure {
+  margin: 22px 0;
+}
+.measure > div:first-child,
+.splitrow > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.measure .bar div {
+  transition: width 0.25s;
+}
+.measure:nth-child(2) .bar div {
+  background: #879ec7;
+}
+.splitbar {
+  display: flex;
+  gap: 3px;
+  height: 15px;
+  border-radius: 6px;
+  overflow: hidden;
+  margin: 15px 0 24px;
+}
+.insights {
+  --a: #225fee;
+  --b: #0f9f99;
+  --c: #9057cf;
+}
+.splitbar span:first-child,
+.splitrow::before {
+  background: var(--a);
+}
+.splitbar span:nth-child(2),
+.splitrow:nth-last-child(2)::before {
+  background: var(--b);
+}
+.splitbar span:last-child,
+.splitrow:last-child::before {
+  background: var(--c);
+}
+.splitrow {
+  position: relative;
+  padding-left: 20px;
+  margin-top: 17px;
+}
+.splitrow::before {
+  content: "";
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  top: 7px;
+  left: 0;
+  border-radius: 50%;
+}
+.insights .explanation {
+  margin-top: 24px;
+}
+.insights details {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.insights summary {
+  cursor: pointer;
+  color: #184fb9;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+@media (max-width: 1050px) {
+  nav {
+    gap: 16px;
+  }
+  .tools span {
+    display: none;
+  }
+}
+@media (max-width: 740px) {
+  nav {
+    gap: 4px;
+  }
+  nav svg {
+    display: none;
+  }
+  nav button {
+    font-size: 0.85rem;
+  }
+  .insights .explanation {
+    margin-top: 16px;
+  }
+}
+@media (max-width: 355px) {
+  nav button {
+    font-size: 0.77rem;
+  }
+}

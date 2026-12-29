@@ -1,6 +1,8 @@
+import { Insights, About } from "./Insights.jsx";
 import React, { useState, useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  Info,
   Brain,
   ScanLine,
   ChartNoAxesColumn,
@@ -22,8 +24,8 @@ import {
   LoaderCircle,
 } from "lucide-react";
 import "./style.css";
-const pages = ["Analyze", "Performance", "History"],
-  icons = [ScanLine, ChartNoAxesColumn, History];
+const pages = ["Analyze", "Model Insights", "History", "About"],
+  icons = [ScanLine, ChartNoAxesColumn, History, Info];
 const local = import.meta.env.PROD || import.meta.env.VITE_INFERENCE === "api";
 const fmt = (x) => (100 * x).toFixed(2) + "%";
 function Wave() {
@@ -216,6 +218,7 @@ function App() {
                 <button
                   className={page === i ? "active" : ""}
                   key={p}
+                  aria-current={page === i ? "page" : undefined}
                   onClick={() => setPage(i)}
                 >
                   <Icon size={18} />
@@ -242,24 +245,31 @@ function App() {
             <div className="tag">
               <span />{" "}
               {
-                ["Image classification", "Experiment results", "Session log"][
-                  page
-                ]
+                [
+                  "Image classification",
+                  "Original Colab experiment",
+                  "Session log",
+                  "About the project",
+                ][page]
               }
             </div>
             <h1>
               {
-                ["Brain MRI analysis", "Model performance", "Analysis history"][
-                  page
-                ]
+                [
+                  "Brain MRI analysis",
+                  "Model insights",
+                  "Analysis history",
+                  "About NeuroVision",
+                ][page]
               }
             </h1>
             <p>
               {
                 [
                   "Upload a brain MRI scan to classify it with MobileNetV2.",
-                  "Compare two models on the same 39 test images.",
+                  "Two models, 39 labeled test images. New uploads appear in History.",
                   "Review predictions made in this tab during your session.",
+                  "An educational tool for exploring brain MRI classification.",
                 ][page]
               }
             </p>
@@ -450,42 +460,9 @@ function App() {
             </aside>
           </>
         ) : page === 1 ? (
-          <section className="panel">
-            <h2>
-              <ChartNoAxesColumn />
-              Test accuracy
-            </h2>
-            {["MobileNetV2", "Custom CNN"].map((label, i) => (
-              <div key={label} className="my-7">
-                <div className="flex justify-between">
-                  <b>{label}</b>
-                  <b>{i ? "82.05%" : "89.74%"}</b>
-                </div>
-                <div className="bar">
-                  <div
-                    style={{
-                      width: i ? "82.05%" : "89.74%",
-                      background: i ? "#8fa6cd" : "",
-                    }}
-                  />
-                </div>
-                <small>
-                  {i
-                    ? "32 of 39 correct · Test loss 0.3266"
-                    : "35 of 39 correct · Test loss 0.2494"}
-                </small>
-              </div>
-            ))}
-            <p>
-              MobileNetV2 classified three more images correctly in the original
-              Colab experiment. The split used 176 training, 38 validation and
-              39 test images. Patient independence was not verified.
-            </p>
-            <small>
-              These figures describe the original experiment. Loading a new
-              checkpoint does not update them.
-            </small>
-          </section>
+          <Insights go={setPage} />
+        ) : page === 3 ? (
+          <About go={setPage} server={local} />
         ) : (
           <section className="panel">
             <h2>
@@ -551,7 +528,7 @@ function App() {
           tumor boundary.
         </p>
         <p>
-          Use Performance for the original experiment and History for results
+          Use Model Insights for the original experiment and History for results
           from this session.
         </p>
         <a

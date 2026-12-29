@@ -18,14 +18,13 @@ import {
   Printer,
   Layers,
   Trash2,
-  Check,
   ImagePlus,
   LoaderCircle,
 } from "lucide-react";
 import "./style.css";
 const pages = ["Analyze", "Performance", "History"],
   icons = [ScanLine, ChartNoAxesColumn, History];
-const local = import.meta.env.VITE_INFERENCE === "api";
+const local = import.meta.env.PROD || import.meta.env.VITE_INFERENCE === "api";
 const fmt = (x) => (100 * x).toFixed(2) + "%";
 function Wave() {
   return (
@@ -78,7 +77,6 @@ function App() {
     [name, modelName] = useState(""),
     [history, log] = useState([]);
   const picker = useRef(),
-    modelFile = useRef(),
     engine = useRef(),
     dialog = useRef();
   useEffect(() => {
@@ -98,7 +96,7 @@ function App() {
     err("");
   }
   async function select(file) {
-    if (!file || busy) return;
+    if (!file || busy || !name) return;
     reset();
     if (
       file.size > 10 * 1024 * 1024 ||
@@ -120,32 +118,48 @@ function App() {
       wait("");
     }
   }
-  async function connect(file) {
-    if (!file || busy) return;
-    err("");
-    wait("Loading model");
-    try {
-      if (!/\.keras$/i.test(file.name) || file.size > 64e6) throw Error();
-      const { loadCheckpoint } = await import("./engine.js");
-      const candidate = await loadCheckpoint(
-        new Uint8Array(await file.arrayBuffer()),
-      );
-      engine.current?.dispose();
-      engine.current = candidate;
-      modelName(file.name);
-      result(null);
-      toggle(false);
-    } catch {
-      err(
-        "Could not open this model. Select the original best_mobilenet.keras from your Colab notebook.",
-      );
-    } finally {
-      wait("");
+  useEffect(() => {
+    let cancelled = false;
+    async function start() {
+      wait("Loading MobileNetV2");
+      try {
+        if (local) {
+          const response = await fetch("/api/health", { cache: "no-store" });
+          if (!response.ok || !(await response.json()).ready) throw Error();
+        } else {
+          const response = await fetch("/__local-model");
+          if (!response.ok) throw Error();
+          const { loadCheckpoint } = await import("./engine.js");
+          const candidate = await loadCheckpoint(
+            new Uint8Array(await response.arrayBuffer()),
+          );
+          if (cancelled) {
+            candidate.dispose();
+            return;
+          }
+          engine.current = candidate;
+        }
+        if (!cancelled) modelName("MobileNetV2");
+      } catch {
+        if (!cancelled)
+          err(
+            local
+              ? "Prediction service unavailable. Check FastAPI and refresh."
+              : "Place the original best_mobilenet.keras in backend/models, then restart npm run dev.",
+          );
+      } finally {
+        if (!cancelled) wait("");
+      }
     }
-  }
+    start();
+    return () => {
+      cancelled = true;
+      engine.current?.dispose();
+    };
+  }, []);
   async function analyze() {
     if (!scan || busy) return;
-    if (!local && !name) return modelFile.current.click();
+    if (!name) return;
     wait("Analyzing scan");
     err("");
     try {
@@ -269,16 +283,6 @@ function App() {
                     e.target.value = "";
                   }}
                 />
-                <input
-                  hidden
-                  ref={modelFile}
-                  type="file"
-                  accept=".keras"
-                  onChange={(e) => {
-                    connect(e.target.files[0]);
-                    e.target.value = "";
-                  }}
-                />
                 {!scan ? (
                   <div
                     className={"drop " + (drag ? "drag" : "")}
@@ -299,7 +303,7 @@ function App() {
                     <strong>Drag and drop your MRI scan</strong>
                     <small>JPG or PNG · Up to 10 MB</small>
                     <button
-                      disabled={!!busy}
+                      disabled={!!busy || !name}
                       className="primary"
                       onClick={() => picker.current.click()}
                     >
@@ -337,36 +341,20 @@ function App() {
                 <div className="model">
                   <Cpu size={19} />
                   <b>MobileNetV2</b>
-                  {local ? (
-                    <small>Local API</small>
-                  ) : (
-                    <button
-                      disabled={!!busy}
-                      onClick={() => modelFile.current.click()}
-                      title={name || "Choose best_mobilenet.keras"}
-                    >
-                      {name ? (
-                        <>
-                          <Check size={16} />
-                          Change model
-                        </>
-                      ) : (
-                        "Load model"
-                      )}
-                    </button>
-                  )}
+                  <small role="status">
+                    {name
+                      ? "Model ready"
+                      : busy
+                        ? "Loading…"
+                        : "Model unavailable"}
+                  </small>
                 </div>
                 {error && (
                   <p className="error" role="alert">
                     {error}
                   </p>
                 )}
-                {scan && !name && !local && (
-                  <small>
-                    Load best_mobilenet.keras from Colab to enable analysis.
-                  </small>
-                )}
-                {scan && (local || name) && !res && (
+                {scan && name && !res && (
                   <button
                     disabled={!!busy}
                     className="primary w-full mt-4"
@@ -436,7 +424,7 @@ function App() {
                     <strong>
                       {busy ||
                         (scan
-                          ? name || local
+                          ? name
                             ? "Ready to analyze"
                             : "Model required"
                           : "Awaiting scan")}
@@ -445,9 +433,9 @@ function App() {
                       {busy
                         ? "Please keep this tab open."
                         : scan
-                          ? name || local
+                          ? name
                             ? "Select Analyze scan to see the prediction."
-                            : "Choose your MobileNetV2 checkpoint to continue."
+                            : "Check the model status and reload."
                           : "Your prediction and class scores will appear here after analysis."}
                     </p>
                   </div>
@@ -457,7 +445,7 @@ function App() {
             <aside>
               <ShieldCheck size={18} />
               {local
-                ? "Scans are processed by your local FastAPI server."
+                ? "Your scan is sent to the NeuroVision server for analysis."
                 : "Scans and model files stay in your browser."}
             </aside>
           </>
@@ -553,14 +541,10 @@ function App() {
           single JPG or PNG slice. The classifier cannot verify that the input
           is an MRI.
         </p>
-        {!local && (
-          <p>
-            In Colab, open Files and download <b>best_mobilenet.keras</b>.
-            Select Load model here and choose the trusted Keras 3 checkpoint
-            from your MobileNetV2 notebook. Reload it each time you refresh the
-            page.
-          </p>
-        )}
+        <p>
+          MobileNetV2 loads automatically. Once you see Model ready, choose a
+          scan.
+        </p>
         <p>
           Choose Analyze scan. Scores above 0.5 for the tumor class produce the
           Tumor label. The overlay shows model attention and cannot establish a
@@ -571,7 +555,7 @@ function App() {
           from this session.
         </p>
         <a
-          href="/NeuroVision.zip"
+          href="https://github.com/Tanishkaverma27/NeuroVision/archive/refs/heads/main.zip"
           download
           className="text-blue-600 mt-5 block font-semibold"
         >

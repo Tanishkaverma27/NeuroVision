@@ -1,4 +1,7 @@
-"""Optional local API. Only load a trusted, owner-supplied checkpoint."""
+"""Serve NeuroVision and keep the trained weights server-side."""
+import os, json, hashlib
+from contextlib import asynccontextmanager
+from fastapi.staticfiles import StaticFiles
 import io
 from functools import lru_cache
 from pathlib import Path
@@ -7,14 +10,28 @@ from fastapi import FastAPI, HTTPException, UploadFile
 from PIL import Image, ImageOps
 import tensorflow as tf
 
-app = FastAPI()
-CHECKPOINT = Path(__file__).parent / "models" / "best_mobilenet.keras"
+ROOT = Path(__file__).resolve().parent
+SPEC = json.loads((ROOT / "checkpoint.json").read_text())
+CHECKPOINT = Path(os.getenv("NEUROVISION_MODEL_PATH", ROOT / "models" / SPEC["filename"]))
 
 @lru_cache(maxsize=1)
 def get_model():
     if not CHECKPOINT.exists():
-        raise HTTPException(503, "Place best_mobilenet.keras in backend/models")
+        raise RuntimeError("Mount best_mobilenet.keras at NEUROVISION_MODEL_PATH or put it in backend/models")
+    if hashlib.sha256(CHECKPOINT.read_bytes()).hexdigest() != SPEC["sha256"]:
+        raise RuntimeError("Model checksum mismatch. Use the verified Colab checkpoint.")
     return tf.keras.models.load_model(CHECKPOINT, compile=False, safe_mode=True)
+
+@asynccontextmanager
+async def lifespan(app):
+    get_model()
+    yield
+
+app = FastAPI(lifespan=lifespan)
+
+@app.get("/api/health")
+def health():
+    return {"ready": True, "model": "MobileNetV2"}
 
 @app.post("/api/predict")
 def predict(file: UploadFile):
@@ -43,3 +60,7 @@ def predict(file: UploadFile):
     cam = tf.nn.relu(tf.reduce_sum(x * tf.reduce_mean(grad, axis=(1,2)), axis=-1))
     cam = tf.math.divide_no_nan(cam, tf.reduce_max(cam))
     return {"score": float(score[0,0]), "heat": cam.numpy().flatten().tolist()}
+
+dist = ROOT.parent / "dist"
+if (dist / "index.html").is_file():
+    app.mount("/", StaticFiles(directory=dist, html=True), name="frontend")

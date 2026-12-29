@@ -1,32 +1,40 @@
 # NeuroVision
 
-A React, Tailwind and Vite interface for the binary MobileNetV2 brain MRI classifier trained in Colab. Use de-identified teaching examples only. The model cannot verify the image type, detect out-of-distribution inputs or establish a diagnosis. The historical benchmark uses 39 test images with no confirmed patient-level separation.
+NeuroVision classifies a single de-identified brain MRI slice using MobileNetV2. React displays the two scores and a Grad-CAM overlay. This educational prototype cannot check whether an image is an MRI, diagnose disease or outline tumor boundaries.
 
-## Browser inference on Windows
+## Run on Windows
 
-Open this folder in VS Code with Node 22.12+ installed. In PowerShell run
+In the existing project folder, stop the old server with Ctrl+C and run these commands in PowerShell with Node.js 22.12 or newer installed.
 
+    git pull --ff-only origin main
     npm.cmd ci
     npm.cmd run dev
 
-Open the local URL Vite prints. Select Load model and choose your trusted best_mobilenet.keras. Choose a JPG or PNG and select Analyze scan. Model and image are held in memory. Print / PDF uses the browser's print dialog. Refreshing clears session history. The model and dataset are excluded from this archive. If needed, recover the model in the original Colab runtime with
+Open the address printed by Vite. Wait for **Model ready**, select **Browse files**, choose a JPG or PNG and select **Analyze scan**. The model loads automatically on every refresh.
 
-    from google.colab import files
-    files.download('best_mobilenet.keras')
+The first launch checks for the original verified checkpoint in this order.
 
-The browser reader targets the Keras 3 Sequential checkpoint from this project. It expects inference-inactive augmentation, rescaling to [-1,1], a standard 224x224 MobileNetV2 without the ImageNet top, global average pooling, 128 ReLU units, dropout and one sigmoid output. TensorFlow.js reads the HDF5 tensors through h5wasm. Scores over 0.5 map to yes. Grad-CAM uses the predicted class logit at the final convolutional feature maps. Always check numerical agreement against Colab with the same exported RGB image. Decoder and resizing differences can affect borderline scores.
+1. backend/models/best_mobilenet.keras
+2. Your Windows home folder under Downloads/best_mobilenet (1).keras
+3. Your Windows home folder under Downloads/best_mobilenet.keras
 
-## Optional local FastAPI mode
+Only the exact matching Colab export is copied from Downloads to backend/models. The original stays in Downloads. If your download is elsewhere, put it in backend/models as best_mobilenet.keras once and restart. The expected size and SHA-256 digest are in backend/checkpoint.json. The model, scans and dataset are excluded from GitHub. Other developers need an authorized copy of the checkpoint.
 
-Make a backend/models folder and place your trusted best_mobilenet.keras there. Use Python 3.11 or 3.12 and the TensorFlow version from your training runtime if necessary. In the project root run
+In development, Vite serves the checkpoint over loopback and TensorFlow.js processes images in the browser. Keep the development server on localhost. Clear an old VITE_INFERENCE=api override to use this mode.
 
+## Serve the built site with FastAPI
+
+Production uses FastAPI for both the React site and inference. Run the following commands in the project root with Node.js, Python 3.12 and the checkpoint installed. For a fresh installation run npm.cmd ci first.
+
+    npm.cmd run build
     py -3.12 -m venv .venv
     .\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
     .\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 
-Open another PowerShell terminal in the same folder, stop any earlier Vite instance and run
+Open http://127.0.0.1:8000/ for the full application. GET /api/health confirms startup. POST /api/predict accepts a multipart file field named file. The server loads the model once per process at startup. Images go to the server in this mode. The app does not persist prediction history across refreshes.
 
-    $env:VITE_INFERENCE="api"
-    npm.cmd run dev
+For a separate hosting environment, mount the trusted checkpoint on persistent storage and set NEUROVISION_MODEL_PATH to its absolute file path. Build the frontend before starting Uvicorn. Serve the entire app through FastAPI, since static hosting alone lacks the prediction API. For an internet-facing service, configure authentication, HTTPS and upload limits before accepting submissions. Keep clinical data out of the demo.
 
-Vite forwards /api/predict to FastAPI on localhost. This mode sends the selected image to that server. Do not expose the development server publicly. The private hosted site uses browser inference only.
+## Original experiment
+
+The custom CNN scored 32/39 (82.05%) and MobileNetV2 scored 35/39 (89.74%) on the original Colab image split. Patient independence was not verified. Scores are uncalibrated. The heatmap reflects the predicted class and can highlight background regions.

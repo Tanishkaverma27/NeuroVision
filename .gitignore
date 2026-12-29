@@ -9,3 +9,7 @@ __pycache__/
 *.h5
 *.hdf5
 .ipynb_checkpoints/
+
+# Private model storage
+backend/models/*
+!backend/models/.gitkeep

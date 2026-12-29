@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.keras
+__pycache__/
+.venv/
+.env
+
+.openai/
+*.h5
+*.hdf5
+.ipynb_checkpoints/
